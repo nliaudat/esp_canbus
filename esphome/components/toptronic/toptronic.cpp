@@ -193,7 +193,10 @@ TopTronic::TopTronic(canbus::Canbus *canbus) : canbus_(canbus) {
   if (!bus_registered) {
     s_registered_buses.push_back(bus);
 
-    bus->add_callback([bus](uint32_t can_id, bool, bool rtr, const std::vector<uint8_t> &data) {
+    bus->add_frame_callback([bus](const canbus::CanFrame &frame) {
+      const uint32_t can_id = frame.can_id;
+      const bool rtr = frame.remote_transmission_request;
+      const std::vector<uint8_t> data(frame.data, frame.data + frame.payload_length());
       uint32_t device_id = (can_id >> 11) & 0x7FF;
       bool owned = false;
       for (TopTronic *hub : s_all_instances) {
@@ -220,8 +223,9 @@ TopTronic::TopTronic(canbus::Canbus *canbus) : canbus_(canbus) {
 
     // Deduplicated optional debug logging (candump / find can_id), armed from the
     // very first frame on this bus.
-    bus->add_callback(
-        [](uint32_t can_id, bool, bool, const std::vector<uint8_t> &data) { debug_log_frame(data, can_id); });
+    bus->add_frame_callback([](const canbus::CanFrame &frame) {
+      debug_log_frame(std::vector<uint8_t>(frame.data, frame.data + frame.payload_length()), frame.can_id);
+    });
   }
 }
 
