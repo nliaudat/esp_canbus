@@ -430,10 +430,18 @@ void TopTronicNumber::control(float value) {
 
 #ifdef USE_TEXT_SENSOR
 std::string TopTronicTextSensor::parse_value(const uint8_t *data, size_t len) {
+  // Options are keyed by uint8_t, so a wider value would be truncated into an unrelated option.
+  // Leading zero bytes are padding; anything else does not fit and is rejected.
+  for (size_t i = 0; i + 1 < len; i++) {
+    if (data[i] != 0) {
+      TT_LOGW("%s: value 0x%s does not fit U8, not published", this->get_name().c_str(), hex_str(data, len).c_str());
+      return "";
+    }
+  }
   uint8_t int_value = bytes_to_number<uint8_t>(data, len);
   auto it = this->to_text_.find(int_value);
   if (it == this->to_text_.end()) {
-    TT_LOGW("Unknown text sensor value: %u", int_value);
+    TT_LOGW("%s: unknown value %u, not published", this->get_name().c_str(), int_value);
     return "";
   }
   return it->second;
@@ -1696,7 +1704,11 @@ void TopTronic::interpret_message_(const uint8_t *data, size_t len, uint32_t can
   if (sensor_base->type() == TEXTSENSOR) {
     auto *sensor = static_cast<TopTronicTextSensor *>(sensor_base);
     std::string value = sensor->parse_value(data + value_off, value_len);
-    sensor->publish_state(value);
+    // An unknown or too wide code decodes to "". Publishing it would blank the text sensor and make
+    // the paired select log an "Invalid option" error, so keep the last state instead.
+    if (!value.empty()) {
+      sensor->publish_state(value);
+    }
     log_response_frame(data, len, can_id, sensor->get_name());
   }
 #endif

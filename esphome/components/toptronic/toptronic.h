@@ -167,6 +167,8 @@ class TopTronicTextSensor : public text_sensor::TextSensor, public TopTronicBase
  public:
   // Decode raw bytes from the CAN response into a string label using the option map.
   // data/len point into the reassembly buffer or the received CAN frame — no copy.
+  // Returns "" for a code that is not in the option map or does not fit in one byte; the caller
+  // must not publish it.
   std::string parse_value(const uint8_t *data, size_t len);
   SensorType type() override { return TEXTSENSOR; }
   const StringRef &get_name() const override { return this->text_sensor::TextSensor::get_name(); }
@@ -568,7 +570,8 @@ class TopTronic : public Component {
   // Write safety state.
   // Last SET timestamp per datapoint (keyed by get_id()) for the rate limit.
   std::unordered_map<uint32_t, uint32_t> last_write_ms_;
-  // Datapoints (get_id()) that have published at least one value since boot.
+  // Datapoints (get_id()) that have answered with a complete value since boot. A text sensor code
+  // that is not in the option map counts too, although it is not published.
   std::unordered_set<uint32_t> read_ok_ids_;
   // Minimum ms between two SETs of the same datapoint (0 = no limit).
   uint32_t write_min_interval_ms_{2000};
